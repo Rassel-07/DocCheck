@@ -8,6 +8,7 @@ from app.auth import verify_api_key
 from app.database import init_db, get_all_extractions, confirm_extraction, get_extraction_by_id
 from app.models import ConfirmPayload, ExtractionRecordResponse
 from app.routes import extract
+import os
 
 app = FastAPI(
     title="DocuCheck API",
@@ -20,7 +21,6 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "https://doc-check-orpin.vercel.app/",
 ]
 
 app.add_middleware(
