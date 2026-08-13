@@ -1,0 +1,79 @@
+/* Reset & Dark Fintech Core Styling */
+:root {
+  --bg-dark: #0a0a0f;
+  --card-bg: #15151b;
+  --card-bg-hover: #1b1b24;
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-border-glow: rgba(255, 77, 28, 0.3);
+  
+  --text-primary: #ffffff;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+  
+  /* Brand Accent: Warm Orange-Red Gradient */
+  --accent-orange: #ff4d1c;
+  --accent-orange-end: #ff8a3d;
+  --accent-gradient: linear-gradient(135deg, #ff4d1c 0%, #ff8a3d 100%);
+  --accent-glow: rgba(255, 77, 28, 0.25);
+  
+  /* Distinct Amber Warning (Low-Confidence & Guardrail Flags MUST remain Amber/Yellow) */
+  --flag-amber: #f59e0b;
+  --flag-amber-light: #fbbf24;
+  --flag-amber-bg: rgba(245, 158, 11, 0.15);
+  --flag-amber-border: rgba(245, 158, 11, 0.4);
+  
+  /* Status Badge Colors */
+  --badge-green: #10b981;
+  --badge-green-bg: rgba(16, 185, 129, 0.15);
+  --badge-green-border: rgba(16, 185, 129, 0.3);
+  
+  --badge-blue: #3b82f6;
+  --badge-blue-bg: rgba(59, 130, 246, 0.15);
+  --badge-blue-border: rgba(59, 130, 246, 0.3);
+
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-dark);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-dark);
+  background-image: 
+    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(255, 77, 28, 0.12), transparent),
+    radial-gradient(circle at 85% 30%, rgba(255, 138, 61, 0.05), transparent 40%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: var(--text-primary);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}

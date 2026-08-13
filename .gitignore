@@ -1,0 +1,39 @@
+# Environment & Secrets
+.env
+.env.*
+*.env
+
+# SQLite Database & Storage
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+backend/docucheck.db
+docucheck.db
+
+# File Uploads & Temp Storage
+backend/uploads/
+uploads/
+scratch/
+*.log
+
+# Python Virtual Env & Cache
+venv/
+.venv/
+backend/venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Node & Frontend Build
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+build/
+
+# OS & Editor Files
+.DS_Store
+.vscode/
+.idea/

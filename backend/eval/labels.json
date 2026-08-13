@@ -1,0 +1,137 @@
+{
+  "sample_receipt.png": {
+    "vendor": "ACME SUPPLIES INC.",
+    "date": "2026-03-15",
+    "subtotal": 68.0,
+    "tax": 5.44,
+    "total": 73.44,
+    "currency": "USD",
+    "line_item_count": 3
+  },
+  "messy_grocery_receipt.png": {
+    "vendor": "CORNER GROCERY STORE",
+    "date": "2026-03-15",
+    "subtotal": 11.0,
+    "tax": 1.0,
+    "total": 12.0,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_invoice_tech.png": {
+    "vendor": "TECHCORP SOLUTIONS LLC",
+    "date": "2026-05-20",
+    "subtotal": 150.0,
+    "tax": 12.0,
+    "total": 162.0,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_04_restaurant.png": {
+    "vendor": "BISTRO BELLA ITALIA",
+    "date": "2026-04-12",
+    "subtotal": 29.0,
+    "tax": 2.32,
+    "total": 31.32,
+    "currency": "USD",
+    "line_item_count": 3
+  },
+  "sample_05_gas_station.png": {
+    "vendor": "SPEEDY GAS & MART",
+    "date": "2026-04-14",
+    "subtotal": 45.5,
+    "tax": 0.0,
+    "total": 45.5,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_06_hardware.png": {
+    "vendor": "CITY HARDWARE STORE",
+    "date": "2026-04-15",
+    "subtotal": 21.49,
+    "tax": 1.72,
+    "total": 23.21,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_07_medical.png": {
+    "vendor": "METRO HEALTH CLINIC",
+    "date": "2026-04-18",
+    "subtotal": 120.0,
+    "tax": 0.0,
+    "total": 120.0,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_08_hotel.png": {
+    "vendor": "GRAND PALACE HOTEL",
+    "date": "2026-04-20",
+    "subtotal": 175.0,
+    "tax": 21.0,
+    "total": 196.0,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_09_taxi.png": {
+    "vendor": "CITY CAB SERVICE",
+    "date": "2026-04-22",
+    "subtotal": 39.5,
+    "tax": 0.0,
+    "total": 39.5,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_10_supermarket.png": {
+    "vendor": "FRESH FOODS MARKET",
+    "date": "2026-04-25",
+    "subtotal": 9.48,
+    "tax": 0.47,
+    "total": 9.95,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_11_bookstore.png": {
+    "vendor": "CORNER BOOKSHOP",
+    "date": "2026-04-28",
+    "subtotal": 34.98,
+    "tax": 2.8,
+    "total": 37.78,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_12_coffee_shop.png": {
+    "vendor": "JAVA CENTRAL CAFETERIA",
+    "date": "2026-05-01",
+    "subtotal": 9.25,
+    "tax": 0.74,
+    "total": 9.99,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_13_auto_repair.png": {
+    "vendor": "APEX AUTO SERVICE",
+    "date": "2026-05-05",
+    "subtotal": 69.99,
+    "tax": 5.6,
+    "total": 75.59,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_14_office_depot.png": {
+    "vendor": "OFFICE DEPOT HUB",
+    "date": "2026-05-08",
+    "subtotal": 14.48,
+    "tax": 1.16,
+    "total": 15.64,
+    "currency": "USD",
+    "line_item_count": 2
+  },
+  "sample_15_electronics.png": {
+    "vendor": "MEGA BYTE ELECTRONICS",
+    "date": "2026-05-10",
+    "subtotal": 28.98,
+    "tax": 2.32,
+    "total": 31.3,
+    "currency": "USD",
+    "line_item_count": 2
+  }
+}
