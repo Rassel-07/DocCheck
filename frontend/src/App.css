@@ -64,73 +64,6 @@
   gap: 1rem;
 }
 
-/* API Key Control */
-.api-key-control {
-  position: relative;
-}
-
-.btn-api-key-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: rgba(167, 141, 120, 0.15);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
-  padding: 0.4rem 0.85rem;
-  border-radius: 6px;
-  font-size: 0.825rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s ease;
-}
-
-.btn-api-key-toggle:hover {
-  background: rgba(167, 141, 120, 0.3);
-}
-
-.api-key-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  background: var(--surface-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: 8px;
-  padding: 1rem;
-  box-shadow: 0 8px 24px rgba(41, 28, 14, 0.12);
-  z-index: 100;
-  min-width: 280px;
-}
-
-.api-key-input-label {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 0.4rem;
-  text-transform: uppercase;
-}
-
-.api-key-input-group {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.api-key-input {
-  flex: 1;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
-  padding: 0.4rem 0.6rem;
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-}
-
-.api-key-input:focus {
-  outline: none;
-  border-color: var(--text-primary);
-}
-
 /* Nav Document Count Tag (Muted Pill #A78D78 tone, not a button) */
 .nav-stat-tag {
   display: flex;
@@ -849,7 +782,6 @@
   /* ACCESSIBILITY: Minimum 44px height for interactive tap targets on mobile viewports */
   .btn-primary,
   .btn-secondary,
-  .btn-api-key-toggle,
   .form-group input,
   .editable-items-table input,
   .btn-review,

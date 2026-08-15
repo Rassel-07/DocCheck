@@ -5,8 +5,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 const DEFAULT_API_KEY = import.meta.env.VITE_DOCUCHECK_API_KEY || "DKgsamxv8u5W8ubRa2tx7GWPgwMHPXPa";
 
 function App() {
-  const [apiKey, setApiKey] = useState(DEFAULT_API_KEY);
-  const [showApiKeyInput, setShowApiKeyInput] = useState(false);
+  const apiKey = DEFAULT_API_KEY;
   const [view, setView] = useState("list");
   const [selectedFile, setSelectedFile] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -22,7 +21,7 @@ function App() {
     return () => {
       if (docBlobUrl) URL.revokeObjectURL(docBlobUrl);
     };
-  }, [apiKey]);
+  }, []);
 
   const getAuthHeaders = () => ({
     "X-API-Key": apiKey,
@@ -242,40 +241,6 @@ function App() {
         </div>
 
         <div className="nav-actions">
-          {/* API Key Controller / Input Field */}
-          <div className="api-key-control">
-            <button
-              type="button"
-              className="btn-api-key-toggle"
-              onClick={() => setShowApiKeyInput(!showApiKeyInput)}
-              title="Configure API Key"
-            >
-              🔑 <span className="api-key-label">API Key</span>
-            </button>
-            {showApiKeyInput && (
-              <div className="api-key-popover">
-                <label htmlFor="api-key-input" className="api-key-input-label">Backend X-API-Key</label>
-                <div className="api-key-input-group">
-                  <input
-                    id="api-key-input"
-                    type="password"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="Enter API Key"
-                    className="api-key-input"
-                  />
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() => setShowApiKeyInput(false)}
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           {/* Document Count Pill (Tag in muted #A78D78 tone, not a button) */}
           <div className="nav-stat-tag">
             <span className="stat-label">Documents</span>
