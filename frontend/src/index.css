@@ -1,38 +1,45 @@
-/* Reset & Dark Fintech Core Styling */
+/* Warm Ledger/Document Verification Core Design System */
 :root {
-  --bg-dark: #0a0a0f;
-  --card-bg: #15151b;
-  --card-bg-hover: #1b1b24;
-  --card-border: rgba(255, 255, 255, 0.08);
-  --card-border-glow: rgba(255, 77, 28, 0.3);
+  /* Color Tokens (Exact Hex Values) */
+  --bg-primary: #E1D4C2;       /* Warm cream, paper-like page background */
+  --surface-card: #F4EEE4;     /* ~10% lighter cream tint for card surfaces */
+  --border-color: #BEB5A9;     /* Base border/divider color */
+  --border-hairline: rgba(190, 181, 169, 0.45); /* Hairline borders & dividers (~40-50% opacity) */
+  --border-dashed: rgba(190, 181, 169, 0.65);   /* Dashed tear-off perforated line */
   
-  --text-primary: #ffffff;
-  --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
-  
-  /* Brand Accent: Warm Orange-Red Gradient */
-  --accent-orange: #ff4d1c;
-  --accent-orange-end: #ff8a3d;
-  --accent-gradient: linear-gradient(135deg, #ff4d1c 0%, #ff8a3d 100%);
-  --accent-glow: rgba(255, 77, 28, 0.25);
-  
-  /* Distinct Amber Warning (Low-Confidence & Guardrail Flags MUST remain Amber/Yellow) */
-  --flag-amber: #f59e0b;
-  --flag-amber-light: #fbbf24;
-  --flag-amber-bg: rgba(245, 158, 11, 0.15);
-  --flag-amber-border: rgba(245, 158, 11, 0.4);
-  
-  /* Status Badge Colors */
-  --badge-green: #10b981;
-  --badge-green-bg: rgba(16, 185, 129, 0.15);
-  --badge-green-border: rgba(16, 185, 129, 0.3);
-  
-  --badge-blue: #3b82f6;
-  --badge-blue-bg: rgba(59, 130, 246, 0.15);
-  --badge-blue-border: rgba(59, 130, 246, 0.3);
+  --surface-muted: #A78D78;    /* Muted surface for secondary buttons, inactive tabs, neutral tags */
+  --surface-muted-subtle: rgba(167, 141, 120, 0.15);
+  --surface-muted-hover: #967d69;
 
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --text-primary: #291C0E;     /* Near-black espresso brown */
+  --text-secondary: #6E473B;   /* Warm brown for subtitles, labels, icons */
+  --text-muted: #8C6A5E;       /* Muted tertiary label text */
+
+  /* Primary Button Token */
+  --btn-primary-bg: #291C0E;
+  --btn-primary-text: #E1D4C2;
+
+  /* Functional Signal Colors (Kept distinct for legibility on light cream background) */
+  /* Amber / Low-Confidence & Guardrail Flag (WCAG AA Compliant contrast on cream) */
+  --flag-amber-border: #D97706;
+  --flag-amber-bg: #FEF3C7;
+  --flag-amber-bg-subtle: rgba(217, 119, 6, 0.1);
+  --flag-amber-text: #92400E;
+
+  /* Green / Confirmed Status Badge */
+  --status-green-border: #86EFAC;
+  --status-green-bg: #ECFDF5;
+  --status-green-text: #166534;
+
+  /* Blue / Clean Status Badge */
+  --status-blue-border: #93C5FD;
+  --status-blue-bg: #EFF6FF;
+  --status-blue-text: #1E40AF;
+
+  /* Typography Families */
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Courier New', Courier, monospace;
 }
 
 * {
@@ -42,8 +49,8 @@
 }
 
 body {
-  background-color: var(--bg-dark);
-  color: var(--text-secondary);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
@@ -56,16 +63,33 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-dark);
-  background-image: 
-    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(255, 77, 28, 0.12), transparent),
-    radial-gradient(circle at 85% 30%, rgba(255, 138, 61, 0.05), transparent 40%);
-  background-attachment: fixed;
+  background-color: var(--bg-primary);
 }
 
+/* Heading Typography */
 h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-serif);
   color: var(--text-primary);
   font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1.2rem; }
+h4 { font-size: 1.05rem; }
+
+/* Subtitle & Label Copy */
+.subtitle, label, .secondary-copy {
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* Numeric & Financial Formatting Utility Classes */
+.numeric-data, .amount, .date-cell, .id-cell, .tabular-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 
@@ -75,5 +99,5 @@ a {
 }
 
 button, input, select, textarea {
-  font-family: inherit;
+  font-family: var(--font-sans);
 }
