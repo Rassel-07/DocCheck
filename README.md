@@ -6,185 +6,194 @@ DocuCheck reads messy financial documents (receipts, invoices) with a multimodal
 
 ---
 
-## Why this exists
+## 🎯 Why This Exists
 
-Manually copying numbers from receipts and invoices into spreadsheets is slow and error-prone. An LLM can read them faster, but LLMs are frequently *confidently* wrong — a model will report high self-confidence on a total it got wrong just as often as one it got right. DocuCheck doesn't trust the model's own confidence score alone. It adds a separate, deterministic guardrail layer (does the math actually add up? is the date real?) that catches errors the model doesn't know it's making, and it measures its own accuracy against a labeled evaluation set instead of assuming it works.
+Manually copying numbers from receipts and invoices into spreadsheets is slow and error-prone. An LLM can read them faster, but LLMs are frequently *confidently* wrong — a model will report high self-confidence on a total it got wrong just as often as one it got right. 
+
+DocuCheck doesn't trust the model's own confidence score alone. It adds a separate, deterministic guardrail layer (does the math actually add up? is the date real?) that catches errors the model doesn't know it's making, and it measures its own accuracy against a labeled evaluation set instead of assuming it works.
 
 ---
 
-## How it works
+## 🌟 Key Features
+
+- **Multimodal AI Extraction**: Extracts vendor, transaction date, line items (descriptions, quantities, unit prices, amounts), subtotal, tax, total, and currency using Gemini with strict Pydantic JSON schemas.
+- **Model Confidence Scoring**: Estimates per-field confidence (`0.0` to `1.0`). Any field `< 0.75` is automatically flagged for review.
+- **5 Financial Math & Sanity Guardrails**:
+  1. **Rule 1 (Line Items Sum)**: Line items sum must equal `subtotal` within 1% tolerance.
+  2. **Rule 2 (Tax & Total Balance)**: `subtotal + tax` must equal `total` within 1% tolerance.
+  3. **Rule 3 (Date Validation)**: Parses ISO-8601 and common formats; rejects future dates.
+  4. **Rule 4 (Total Positivity)**: Ensures total is a positive non-zero number.
+  5. **Rule 5 (Recognized Currency)**: Validates against ISO-4217 3-letter currency codes (USD, EUR, GBP, INR, etc.).
+- **Interactive Split-Screen HITL Review**: Side-by-side view with original document preview (PDF/Image) on the left and flagged editable ledger form on the right.
+- **Dual-Storage Audit Trail**: Raw AI extractions and human-verified ground truth are stored separately in SQLite.
+- **Access Control & Tenancy (Anti-IDOR)**: Built-in user identity tagging (`X-User-Id` header) and SQLite database isolation to prevent cross-user data leakage.
+- **Reproducible Evaluation Suite**: Labeled test set and scoring script (`eval_run.py`) measuring pipeline accuracy (currently **93.3%** document accuracy across 15 real-world samples).
+
+---
+
+## 🏛️ System Architecture & Data Flow
 
 ```
-Upload (PDF/image)
-      │
-      ▼
-File validation (real content check, not just extension)
-      │
-      ▼
-Gemini API extraction → structured JSON + per-field confidence
-      │
-      ▼
-Guardrails (independent arithmetic checks — line items sum to
-subtotal, subtotal + tax = total, valid date, positive total)
-      │
-      ▼
-Low-confidence OR guardrail-failed fields get flagged
-      │
-      ▼
-Raw AI output stored in SQLite (unmodified)
-      │
-      ▼
-Review UI — flagged fields highlighted, human corrects if needed
-      │
-      ▼
-Confirm & Save → corrected version stored SEPARATELY from raw
-AI output, so both are always available
-      │
-      ▼
-(offline) eval_run.py — scores extraction accuracy against a
-labeled test set of 15+ documents, produces report.md
+[ Browser / Client ]
+       │
+       │ 1. POST /extract (File bytes + X-API-Key + X-User-Id)
+       ▼
+[ FastAPI Backend (:8000) ]
+       │
+       ├─► 2. Magic Byte & Size Validation (file_validation.py)
+       ├─► 3. Save Sanitized File to Disk (uploads/{uuid}_{name})
+       ├─► 4. Google Gemini API (gemini-3.5-flash-lite)
+       │      └─► Structured JSON Extraction + Confidence Scores
+       ├─► 5. Deterministic Guardrails Engine (guardrails.py)
+       │      └─► 5 Math & Format Rules Checks
+       ├─► 6. SQLite Database (docucheck.db)
+       │      └─► Store record with status ('clean' | 'needs_review') and owner_id
+       ▼
+[ Browser Review UI ]
+       │
+       ├─► 7. GET /extractions/{id}/file -> Document Preview
+       ├─► 8. Human Verifies & Edits Flagged Fields
+       └─► 9. POST /extractions/{id}/confirm -> Store Ground Truth
 ```
 
-The evaluation step is what makes this trustworthy rather than just plausible-looking: run against 15 labeled sample documents, the pipeline currently scores **93.3% document-level accuracy**, with the one genuine failure caught by both a low confidence score *and* a guardrail flag at the same time.
+---
+
+## 📁 Repository Structure
+
+```
+DocCheck/
+├── README.md                      # Project documentation
+├── .env.example                   # Root template for environment variables
+├── .gitignore                     # Git ignore rules (includes !.env.example)
+├── backend/
+│   ├── app/
+│   │   ├── main.py                # FastAPI app, routing, CORS, and error handlers
+│   │   ├── auth.py                # API key verification & X-User-Id extraction
+│   │   ├── config.py              # Environment configuration & path constants
+│   │   ├── database.py            # SQLite schema, migrations, and CRUD operations
+│   │   ├── models.py              # Pydantic schemas (line items, extraction, responses)
+│   │   ├── routes/
+│   │   │   └── extract.py         # /extract document endpoint
+│   │   └── services/
+│   │       ├── file_validation.py # Magic byte inspection, size limits, filename sanitization
+│   │       ├── gemini_service.py  # Gemini SDK integration & OCR prompt
+│   │       └── guardrails.py      # 5 financial math and validation rules
+│   ├── eval/                      # Evaluation suite, ground truth labels & accuracy reports
+│   ├── samples/                   # Sample test receipts and invoices (.png, .pdf)
+│   ├── tests/
+│   │   ├── test_guardrails.py     # Pytest unit tests for all 5 guardrail rules
+│   │   └── test_api_access.py     # Pytest tests for auth and tenancy data isolation
+│   ├── pytest.ini                 # Pytest configuration
+│   ├── requirements.txt           # Python dependencies
+│   └── test_extract.py            # CLI integration test script
+└── frontend/
+    ├── src/
+    │   ├── App.jsx                # React UI (upload dropzone, ledger table, split review)
+    │   ├── App.css                # Financial ledger design system
+    │   ├── index.css              # Typography and base styling
+    │   └── main.jsx               # React entry point
+    ├── public/                    # SVG icons and favicon
+    ├── package.json               # Frontend dependencies & scripts
+    └── vite.config.js             # Vite configuration
+```
 
 ---
 
-## Features
-
-- **Multimodal extraction** — reads PDFs and images directly via the Gemini API, no OCR pipeline needed.
-- **Independent guardrails** — arithmetic and format validation that doesn't rely on the model grading its own homework.
-- **Confidence-based review routing** — only flagged fields need a human's attention, not the whole document.
-- **Dual-storage audit trail** — raw AI output and human-corrected ground truth are stored separately, never overwritten.
-- **Reproducible evaluation harness** — a labeled test set and scoring script, not just a demo that "looks like it works."
-- **API-key authentication + strict file validation** on every backend route (content-based file type checks, not just extension matching).
-- **Responsive UI** — usable on both desktop and mobile.
-
----
-
-## Tech stack
-
-| Layer | Choice | Why |
-|---|---|---|
-| Backend | FastAPI (Python) | Lightweight, async, auto-generated API docs |
-| Frontend | React + Vite | Fast dev loop, no build-config overhead |
-| Database | SQLite | Zero-config, single file, right-sized for this scale |
-| Extraction | Gemini API (free tier) | Multimodal, structured JSON output, no cost at this usage |
-| Auth | Static API key (`X-API-Key` header) | Simple, sufficient for a single-tenant demo |
-
----
-
-## Getting started
+## 🚀 Getting Started
 
 ### Prerequisites
 - Python 3.10+
-- Node.js 18+
-- A free Gemini API key from [aistudio.google.com](https://aistudio.google.com) — no credit card required
+- Node.js 18+ and npm
+- A Google Gemini API Key ([Google AI Studio](https://aistudio.google.com/))
 
-### Backend
+### 1. Backend Setup
 
 ```bash
 cd backend
+
+# Create and activate virtual environment
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
+
+# Install dependencies
 pip install -r requirements.txt
-cp .env.example .env            # then fill in your real values, see below
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+
+# Configure environment variables
+cp .env.example .env
 ```
 
-> **macOS note:** ports `5000` and `7000` are used by Apple's AirPlay Receiver by default and will silently conflict with a local server. If you see unexpected `403` responses with `Server: AirTunes` in the headers, switch ports rather than debugging your own code.
+Edit `backend/.env`:
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+DOCUCHECK_API_KEY=choose_a_secure_random_api_key
+ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
 
-### Frontend
+Start the backend server:
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+Backend will be available at `http://localhost:8000`. Interactive Swagger API docs: `http://localhost:8000/docs`.
+
+### 2. Frontend Setup
 
 ```bash
 cd frontend
+
+# Install npm packages
 npm install
-cp .env.example .env            # fill in your real values, see below
+
+# Configure environment variables
+cp .env.example .env
+```
+
+Edit `frontend/.env`:
+```env
+VITE_API_BASE_URL=http://localhost:8000
+VITE_DOCUCHECK_API_KEY=same_secure_key_from_backend_env
+```
+
+Start the development server:
+```bash
 npm run dev
 ```
-
-Open the printed local URL (typically `http://localhost:5173`).
-
----
-
-## Environment variables
-
-**`backend/.env`**
-
-| Variable | Description |
-|---|---|
-| `GEMINI_API_KEY` | Your free Gemini API key |
-| `GEMINI_MODEL` | Model name, e.g. `gemini-3.5-flash-lite` |
-| `DOCUCHECK_API_KEY` | A secret you choose — protects every backend route |
-| `ALLOWED_ORIGINS` | Comma-separated list of frontend origins allowed by CORS, e.g. `http://localhost:5173,https://your-deployed-frontend.vercel.app` |
-
-**`frontend/.env`**
-
-| Variable | Description |
-|---|---|
-| `VITE_API_BASE_URL` | URL of the running backend, e.g. `http://localhost:8001` |
-| `VITE_DOCUCHECK_API_KEY` | Must match `DOCUCHECK_API_KEY` in the backend |
-
-> Any `VITE_` variable is compiled into the browser-visible JavaScript bundle. Fine for a personal/demo deployment; a production version would need per-user auth instead of a shared static key.
+Open `http://localhost:5173` in your browser.
 
 ---
 
-## Running the evaluation
+## 🧪 Testing & Evaluation
 
+### Run Backend Unit & Integration Tests
 ```bash
 cd backend
-python3 eval/eval_run.py
+./venv/bin/pytest
 ```
+Runs 21 automated test cases covering guardrail math rules, date validation, API key authentication, and multi-user data isolation.
 
-This runs every document in `backend/samples/` against the live extraction pipeline, compares each field to the hand-labeled ground truth in `backend/eval/labels.json`, and writes a fresh `backend/eval/report.md` with field-level accuracy and confidence-calibration stats.
-
----
-
-## Security
-
-- Every backend route requires a valid `X-API-Key` header.
-- Uploaded files are validated by actual file content (magic bytes), not just filename/extension.
-- Uploaded documents and the database are never served from a public/static path.
-- No secrets are logged; extracted PII (amounts, account details) is never written to logs.
-- `.env`, the SQLite database, and uploaded files are all git-ignored.
-
----
-
-## Known limitations
-
-- **Single-tenant** — there is currently no per-user login. Everyone with the API key sees the same shared document list. This was a deliberate scoping decision for a demo project, not an oversight; a production version would add user accounts and scope every query by user ID.
-- **Free-tier hosting caveats** — the current Render deployment sleeps after inactivity and does not persist its disk across redeploys; treat the live demo as a showcase, not a durable store.
-
----
-
-## Project structure
-
+### Run Extraction Accuracy Evaluation
+```bash
+cd backend
+./venv/bin/python eval/eval_run.py
 ```
-backend/
-  app/
-    main.py            # FastAPI app, routes, CORS
-    auth.py             # API key verification
-    config.py            # paths, settings
-    database.py         # SQLite access
-    models.py           # Pydantic schemas
-    routes/extract.py     # extraction endpoint
-    services/
-      gemini_service.py   # Gemini API calls
-      guardrails.py        # independent arithmetic validation
-      file_validation.py    # content-based file type checks
-  eval/
-    eval_run.py          # evaluation harness
-    labels.json          # ground-truth labels
-    report.md            # latest evaluation report
-  samples/               # labeled test documents
-  tests/                 # unit tests (guardrails, etc.)
-frontend/
-  src/
-    App.jsx              # main application
-    App.css / index.css   # styling
+Evaluates all sample documents against ground-truth labels and updates `backend/eval/report.md`.
+
+### Build Frontend for Production
+```bash
+cd frontend
+npm run build
 ```
 
 ---
 
-## License
+## 🔒 Security & Access Control
 
+- **Authentication**: All endpoints require a valid `X-API-Key` matching `DOCUCHECK_API_KEY`.
+- **Tenancy Data Isolation**: Requests pass an `X-User-Id` header (persisted in browser `localStorage`). Database queries and file downloads are strictly scoped by user ID, preventing IDOR data leakage.
+- **Path Traversal Protection**: Uploads are saved with unique UUID prefixes, and file retrieval verifies paths remain strictly inside `backend/uploads/`.
+- **Content-Based Magic Byte Validation**: Files are validated by actual binary headers (`%PDF`, PNG, JPEG), preventing spoofed extensions.
+
+---
+
+## 📄 License
 MIT

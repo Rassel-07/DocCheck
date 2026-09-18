@@ -9,6 +9,7 @@ backend_dir = Path(__file__).resolve().parent
 sys.path.insert(0, str(backend_dir))
 
 from app.main import app
+from app.config import DOCUCHECK_API_KEY
 
 def run_test():
     samples_dir = backend_dir / "samples"
@@ -32,9 +33,11 @@ def run_test():
     elif target_file.suffix.lower() in [".jpg", ".jpeg"]:
         mime_type = "image/jpeg"
         
+    headers = {"X-API-Key": DOCUCHECK_API_KEY}
     response = client.post(
         "/extract",
-        files={"file": (target_file.name, file_bytes, mime_type)}
+        files={"file": (target_file.name, file_bytes, mime_type)},
+        headers=headers
     )
     
     print(f"[+] HTTP Response Status: {response.status_code}")

@@ -39,6 +39,7 @@ class ExtractionRecordResponse(BaseModel):
     id: int
     filename: str
     file_path: str
+    owner_id: Optional[str] = Field(default="default_user", description="Owner user ID")
     extracted_data: DocumentExtractionResponse
     guardrail_flags: List[str] = Field(default_factory=list, description="List of guardrail validation failure flags")
     status: str = Field(default="needs_review", description="Status: clean | needs_review | confirmed")

@@ -21,7 +21,12 @@ load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-DOCUCHECK_API_KEY = os.getenv("DOCUCHECK_API_KEY", "docucheck-secret-key-123")
+DOCUCHECK_API_KEY = os.getenv("DOCUCHECK_API_KEY", "")
+if not DOCUCHECK_API_KEY:
+    import logging
+    logging.getLogger("docucheck").warning(
+        "DOCUCHECK_API_KEY is not set in environment or .env. API requests requiring authorization will be rejected."
+    )
 
 DB_PATH = BASE_DIR / "docucheck.db"
 UPLOADS_DIR = BASE_DIR / "uploads"

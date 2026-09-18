@@ -1,13 +1,92 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, Component } from "react";
 import "./App.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-const DEFAULT_API_KEY = import.meta.env.VITE_DOCUCHECK_API_KEY || "DKgsamxv8u5W8ubRa2tx7GWPgwMHPXPa";
+const DEFAULT_API_KEY = import.meta.env.VITE_DOCUCHECK_API_KEY || "";
 
-function App() {
+function getOrCreateUserId() {
+  try {
+    let userId = localStorage.getItem("docucheck_user_id");
+    if (!userId) {
+      userId = "usr_" + Math.random().toString(36).substring(2, 11);
+      localStorage.setItem("docucheck_user_id", userId);
+    }
+    return userId;
+  } catch (_e) {
+    return "default_user";
+  }
+}
+
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("DocuCheck UI ErrorBoundary caught an error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="app-container" style={{ padding: "3rem 1.5rem", textAlign: "center" }}>
+          <div className="card" style={{ maxWidth: "560px", margin: "0 auto", padding: "2rem" }}>
+            <h2 style={{ fontSize: "1.35rem", marginBottom: "0.5rem" }}>⚠️ Application Error Encountered</h2>
+            <p className="subtitle" style={{ marginBottom: "1rem" }}>
+              An unexpected error occurred while rendering DocuCheck.
+            </p>
+            <div style={{ background: "rgba(0,0,0,0.04)", padding: "0.75rem 1rem", borderRadius: "6px", fontFamily: "monospace", fontSize: "0.85rem", textAlign: "left", overflowX: "auto", marginBottom: "1.5rem" }}>
+              {this.state.error?.message || "Unknown error"}
+            </div>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => window.location.reload()}
+            >
+              Reload Application
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function FormField({ id, label, value, onChange, type = "text", step, className = "", flagInfo }) {
+  return (
+    <div className={`form-group ${flagInfo?.flagged ? "highlighted-field" : ""}`}>
+      <div className="label-bar">
+        <label htmlFor={id}>{label}</label>
+        {flagInfo?.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
+      </div>
+      <input
+        id={id}
+        type={type}
+        step={step}
+        className={className}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
+function formatCurrencyTotal(currency, total) {
+  const curr = currency || "USD";
+  const num = typeof total === "number" ? total.toFixed(2) : (total || "0.00");
+  return `${curr} ${num}`;
+}
+
+function DocuCheckApp() {
   const apiKey = DEFAULT_API_KEY;
   const [view, setView] = useState("list");
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [_selectedFile, setSelectedFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [history, setHistory] = useState([]);
@@ -15,6 +94,8 @@ function App() {
   const [formData, setFormData] = useState(null);
   const [confirmSuccess, setConfirmSuccess] = useState(false);
   const [docBlobUrl, setDocBlobUrl] = useState(null);
+
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     fetchHistory();
@@ -25,9 +106,14 @@ function App() {
 
   const getAuthHeaders = () => ({
     "X-API-Key": apiKey,
+    "X-User-Id": getOrCreateUserId(),
   });
 
   const fetchHistory = async () => {
+    if (!apiKey) {
+      setError("VITE_DOCUCHECK_API_KEY is not configured in frontend/.env. Please configure the key to connect to the backend.");
+      return;
+    }
     try {
       const res = await fetch(`${API_BASE}/extractions`, {
         headers: getAuthHeaders(),
@@ -38,9 +124,12 @@ function App() {
         setError(null);
       } else if (res.status === 401) {
         setError("Unauthorized: Invalid or missing API Key.");
+      } else {
+        setError(`Failed to load extractions: HTTP ${res.status}`);
       }
     } catch (e) {
-      setError("Unable to connect to DocuCheck backend service.");
+      console.error("fetchHistory network error:", e);
+      setError("Unable to connect to DocuCheck backend service. Make sure the backend server is running on " + API_BASE);
     }
   };
 
@@ -81,6 +170,7 @@ function App() {
       await openReviewScreen(result);
       fetchHistory();
     } catch (err) {
+      console.error("Extraction error:", err);
       setError(err.message);
     } finally {
       setLoading(false);
@@ -97,9 +187,11 @@ function App() {
         if (docBlobUrl) URL.revokeObjectURL(docBlobUrl);
         const url = URL.createObjectURL(blob);
         setDocBlobUrl(url);
+      } else {
+        console.error(`Failed to load document file preview: HTTP ${res.status}`);
       }
     } catch (e) {
-      // Silent catch
+      console.error("loadAuthenticatedDocumentBlob network error:", e);
     }
   };
 
@@ -193,6 +285,7 @@ function App() {
         setConfirmSuccess(false);
       }, 4000);
     } catch (err) {
+      console.error("Confirmation error:", err);
       setError(err.message);
     } finally {
       setLoading(false);
@@ -241,7 +334,6 @@ function App() {
         </div>
 
         <div className="nav-actions">
-          {/* Document Count Pill (Tag in muted #A78D78 tone, not a button) */}
           <div className="nav-stat-tag">
             <span className="stat-label">Documents</span>
             <span className="stat-count-badge numeric-data">{history.length}</span>
@@ -250,6 +342,12 @@ function App() {
       </header>
 
       <main className="main-content">
+        {!apiKey && (
+          <div className="error-banner" style={{ marginBottom: "1.5rem" }}>
+            ⚙️ <strong>Configuration Notice:</strong> <code>VITE_DOCUCHECK_API_KEY</code> is not set in <code>frontend/.env</code>. Please create <code>frontend/.env</code> from <code>frontend/.env.example</code> with a valid API key.
+          </div>
+        )}
+
         {/* Upload & List View */}
         {view === "list" && (
           <div className="list-view">
@@ -271,9 +369,10 @@ function App() {
                 className="dropzone"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleFileDrop}
-                onClick={() => document.getElementById("file-upload-input").click()}
+                onClick={() => fileInputRef.current?.click()}
               >
                 <input
+                  ref={fileInputRef}
                   id="file-upload-input"
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png"
@@ -296,7 +395,7 @@ function App() {
                         className="btn-primary btn-upload-trigger"
                         onClick={(e) => {
                           e.stopPropagation();
-                          document.getElementById("file-upload-input").click();
+                          fileInputRef.current?.click();
                         }}
                       >
                         Choose File
@@ -350,7 +449,7 @@ function App() {
                               <td className="doc-vendor">{data.vendor || "N/A"}</td>
                               <td className="numeric-data date-cell">{data.date || "N/A"}</td>
                               <td className="doc-total numeric-data text-right">
-                                {data.currency || "USD"} {typeof data.total === "number" ? data.total.toFixed(2) : data.total}
+                                {formatCurrencyTotal(data.currency, data.total)}
                               </td>
                               <td>{getStatusBadge(rec)}</td>
                               <td className="text-right">
@@ -389,7 +488,7 @@ function App() {
                             <div className="mobile-doc-detail">
                               <span className="mobile-detail-label">Total Amount:</span>
                               <span className="doc-total numeric-data">
-                                {data.currency || "USD"} {typeof data.total === "number" ? data.total.toFixed(2) : data.total}
+                                {formatCurrencyTotal(data.currency, data.total)}
                               </span>
                             </div>
                           </div>
@@ -475,121 +574,59 @@ function App() {
                 )}
 
                 <div className="form-grid">
-                  {(() => {
-                    const flagInfo = isFieldFlagged("vendor");
-                    return (
-                      <div className={`form-group ${flagInfo.flagged ? "highlighted-field" : ""}`}>
-                        <div className="label-bar">
-                          <label htmlFor="field-vendor">Vendor Name</label>
-                          {flagInfo.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-                        </div>
-                        <input
-                          id="field-vendor"
-                          type="text"
-                          value={formData.vendor}
-                          onChange={(e) => handleFieldChange("vendor", e.target.value)}
-                        />
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const flagInfo = isFieldFlagged("date");
-                    return (
-                      <div className={`form-group ${flagInfo.flagged ? "highlighted-field" : ""}`}>
-                        <div className="label-bar">
-                          <label htmlFor="field-date">Date (YYYY-MM-DD)</label>
-                          {flagInfo.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-                        </div>
-                        <input
-                          id="field-date"
-                          type="text"
-                          className="numeric-data"
-                          value={formData.date}
-                          onChange={(e) => handleFieldChange("date", e.target.value)}
-                        />
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const flagInfo = isFieldFlagged("currency");
-                    return (
-                      <div className={`form-group ${flagInfo.flagged ? "highlighted-field" : ""}`}>
-                        <div className="label-bar">
-                          <label htmlFor="field-currency">Currency Code</label>
-                          {flagInfo.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-                        </div>
-                        <input
-                          id="field-currency"
-                          type="text"
-                          className="numeric-data"
-                          value={formData.currency}
-                          onChange={(e) => handleFieldChange("currency", e.target.value)}
-                        />
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const flagInfo = isFieldFlagged("subtotal");
-                    return (
-                      <div className={`form-group ${flagInfo.flagged ? "highlighted-field" : ""}`}>
-                        <div className="label-bar">
-                          <label htmlFor="field-subtotal">Subtotal</label>
-                          {flagInfo.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-                        </div>
-                        <input
-                          id="field-subtotal"
-                          type="number"
-                          step="0.01"
-                          className="numeric-data"
-                          value={formData.subtotal}
-                          onChange={(e) => handleFieldChange("subtotal", e.target.value)}
-                        />
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const flagInfo = isFieldFlagged("tax");
-                    return (
-                      <div className={`form-group ${flagInfo.flagged ? "highlighted-field" : ""}`}>
-                        <div className="label-bar">
-                          <label htmlFor="field-tax">Tax</label>
-                          {flagInfo.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-                        </div>
-                        <input
-                          id="field-tax"
-                          type="number"
-                          step="0.01"
-                          className="numeric-data"
-                          value={formData.tax}
-                          onChange={(e) => handleFieldChange("tax", e.target.value)}
-                        />
-                      </div>
-                    );
-                  })()}
-
-                  {(() => {
-                    const flagInfo = isFieldFlagged("total");
-                    return (
-                      <div className={`form-group ${flagInfo.flagged ? "highlighted-field" : ""}`}>
-                        <div className="label-bar">
-                          <label htmlFor="field-total">Total</label>
-                          {flagInfo.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-                        </div>
-                        <input
-                          id="field-total"
-                          type="number"
-                          step="0.01"
-                          className="numeric-data"
-                          value={formData.total}
-                          onChange={(e) => handleFieldChange("total", e.target.value)}
-                        />
-                      </div>
-                    );
-                  })()}
+                  <FormField
+                    id="field-vendor"
+                    label="Vendor Name"
+                    value={formData.vendor}
+                    onChange={(v) => handleFieldChange("vendor", v)}
+                    flagInfo={isFieldFlagged("vendor")}
+                  />
+                  <FormField
+                    id="field-date"
+                    label="Date (YYYY-MM-DD)"
+                    className="numeric-data"
+                    value={formData.date}
+                    onChange={(v) => handleFieldChange("date", v)}
+                    flagInfo={isFieldFlagged("date")}
+                  />
+                  <FormField
+                    id="field-currency"
+                    label="Currency Code"
+                    className="numeric-data"
+                    value={formData.currency}
+                    onChange={(v) => handleFieldChange("currency", v)}
+                    flagInfo={isFieldFlagged("currency")}
+                  />
+                  <FormField
+                    id="field-subtotal"
+                    label="Subtotal"
+                    type="number"
+                    step="0.01"
+                    className="numeric-data"
+                    value={formData.subtotal}
+                    onChange={(v) => handleFieldChange("subtotal", v)}
+                    flagInfo={isFieldFlagged("subtotal")}
+                  />
+                  <FormField
+                    id="field-tax"
+                    label="Tax"
+                    type="number"
+                    step="0.01"
+                    className="numeric-data"
+                    value={formData.tax}
+                    onChange={(v) => handleFieldChange("tax", v)}
+                    flagInfo={isFieldFlagged("tax")}
+                  />
+                  <FormField
+                    id="field-total"
+                    label="Total"
+                    type="number"
+                    step="0.01"
+                    className="numeric-data"
+                    value={formData.total}
+                    onChange={(v) => handleFieldChange("total", v)}
+                    flagInfo={isFieldFlagged("total")}
+                  />
                 </div>
 
                 {/* Line Items Table */}
@@ -689,4 +726,10 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <DocuCheckApp />
+    </ErrorBoundary>
+  );
+}

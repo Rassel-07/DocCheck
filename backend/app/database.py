@@ -1,6 +1,7 @@
 import sqlite3
 import json
 from datetime import datetime
+from typing import Optional, List, Dict, Any
 from app.config import DB_PATH
 
 def get_db_connection():
@@ -16,6 +17,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             filename TEXT NOT NULL,
             file_path TEXT NOT NULL,
+            owner_id TEXT DEFAULT 'default_user',
             extracted_data TEXT NOT NULL,
             guardrail_flags TEXT DEFAULT '[]',
             status TEXT DEFAULT 'needs_review',
@@ -28,6 +30,8 @@ def init_db():
     # Check for missing columns for migration
     cursor.execute("PRAGMA table_info(extractions)")
     columns = [row["name"] for row in cursor.fetchall()]
+    if "owner_id" not in columns:
+        cursor.execute("ALTER TABLE extractions ADD COLUMN owner_id TEXT DEFAULT 'default_user'")
     if "guardrail_flags" not in columns:
         cursor.execute("ALTER TABLE extractions ADD COLUMN guardrail_flags TEXT DEFAULT '[]'")
     if "status" not in columns:
@@ -39,6 +43,9 @@ def init_db():
         
     conn.commit()
     conn.close()
+
+# Ensure schema is up to date
+init_db()
 
 def compute_initial_status(extracted_data: dict, guardrail_flags: list) -> str:
     """
@@ -56,8 +63,27 @@ def compute_initial_status(extracted_data: dict, guardrail_flags: list) -> str:
             
     return "clean"
 
-def save_extraction(filename: str, file_path: str, extracted_data: dict, guardrail_flags: list = None) -> dict:
-    init_db()
+def _fetch_extraction_row(cursor, extraction_id: int, owner_id: Optional[str] = None):
+    query = """
+        SELECT id, filename, file_path, owner_id, extracted_data, guardrail_flags,
+               status, confirmed_data, confirmed_at, created_at
+        FROM extractions
+        WHERE id = ?
+    """
+    params = [extraction_id]
+    if owner_id:
+        query += " AND (owner_id = ? OR owner_id IS NULL OR owner_id = 'default_user')"
+        params.append(owner_id)
+    cursor.execute(query, tuple(params))
+    return cursor.fetchone()
+
+def save_extraction(
+    filename: str,
+    file_path: str,
+    extracted_data: dict,
+    guardrail_flags: Optional[list] = None,
+    owner_id: str = "default_user"
+) -> dict:
     if guardrail_flags is None:
         guardrail_flags = []
         
@@ -69,77 +95,81 @@ def save_extraction(filename: str, file_path: str, extracted_data: dict, guardra
     json_flags_str = json.dumps(guardrail_flags)
     
     cursor.execute(
-        "INSERT INTO extractions (filename, file_path, extracted_data, guardrail_flags, status) VALUES (?, ?, ?, ?, ?)",
-        (filename, file_path, json_data_str, json_flags_str, status_val)
+        """INSERT INTO extractions (filename, file_path, owner_id, extracted_data, guardrail_flags, status)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (filename, file_path, owner_id, json_data_str, json_flags_str, status_val)
     )
     conn.commit()
     new_id = cursor.lastrowid
     
-    cursor.execute(
-        "SELECT id, filename, file_path, extracted_data, guardrail_flags, status, confirmed_data, confirmed_at, created_at FROM extractions WHERE id = ?",
-        (new_id,)
-    )
-    row = cursor.fetchone()
+    row = _fetch_extraction_row(cursor, new_id, owner_id)
     conn.close()
     
     return format_row(row)
 
-def confirm_extraction(extraction_id: int, confirmed_data: dict) -> dict:
-    init_db()
+def confirm_extraction(extraction_id: int, confirmed_data: dict, owner_id: Optional[str] = None) -> Optional[dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
     
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     json_confirmed_str = json.dumps(confirmed_data)
     
-    cursor.execute(
-        "UPDATE extractions SET status = 'confirmed', confirmed_data = ?, confirmed_at = ? WHERE id = ?",
-        (json_confirmed_str, now_str, extraction_id)
-    )
+    update_sql = "UPDATE extractions SET status = 'confirmed', confirmed_data = ?, confirmed_at = ? WHERE id = ?"
+    params = [json_confirmed_str, now_str, extraction_id]
+    if owner_id:
+        update_sql += " AND (owner_id = ? OR owner_id IS NULL OR owner_id = 'default_user')"
+        params.append(owner_id)
+        
+    cursor.execute(update_sql, tuple(params))
     conn.commit()
     
-    cursor.execute(
-        "SELECT id, filename, file_path, extracted_data, guardrail_flags, status, confirmed_data, confirmed_at, created_at FROM extractions WHERE id = ?",
-        (extraction_id,)
-    )
-    row = cursor.fetchone()
+    row = _fetch_extraction_row(cursor, extraction_id, owner_id)
     conn.close()
     
     if not row:
         return None
     return format_row(row)
 
-def get_extraction_by_id(extraction_id: int) -> dict:
-    init_db()
+def get_extraction_by_id(extraction_id: int, owner_id: Optional[str] = None) -> Optional[dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute(
-        "SELECT id, filename, file_path, extracted_data, guardrail_flags, status, confirmed_data, confirmed_at, created_at FROM extractions WHERE id = ?",
-        (extraction_id,)
-    )
-    row = cursor.fetchone()
+    row = _fetch_extraction_row(cursor, extraction_id, owner_id)
     conn.close()
     if not row:
         return None
     return format_row(row)
 
-def get_all_extractions():
-    init_db()
+def get_all_extractions(owner_id: Optional[str] = None) -> List[dict]:
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute(
-        "SELECT id, filename, file_path, extracted_data, guardrail_flags, status, confirmed_data, confirmed_at, created_at FROM extractions ORDER BY id DESC"
-    )
+    if owner_id:
+        cursor.execute(
+            """SELECT id, filename, file_path, owner_id, extracted_data, guardrail_flags,
+                      status, confirmed_data, confirmed_at, created_at
+               FROM extractions
+               WHERE (owner_id = ? OR owner_id IS NULL OR owner_id = 'default_user')
+               ORDER BY id DESC""",
+            (owner_id,)
+        )
+    else:
+        cursor.execute(
+            """SELECT id, filename, file_path, owner_id, extracted_data, guardrail_flags,
+                      status, confirmed_data, confirmed_at, created_at
+               FROM extractions
+               ORDER BY id DESC"""
+        )
     rows = cursor.fetchall()
     conn.close()
     
     return [format_row(r) for r in rows]
 
 def format_row(row) -> dict:
+    keys = row.keys() if hasattr(row, "keys") else []
     return {
         "id": row["id"],
         "filename": row["filename"],
         "file_path": row["file_path"],
+        "owner_id": row["owner_id"] if "owner_id" in keys else "default_user",
         "extracted_data": json.loads(row["extracted_data"]) if row["extracted_data"] else {},
         "guardrail_flags": json.loads(row["guardrail_flags"]) if row["guardrail_flags"] else [],
         "status": row["status"] or "needs_review",
@@ -147,3 +177,4 @@ def format_row(row) -> dict:
         "confirmed_at": row["confirmed_at"],
         "created_at": row["created_at"]
     }
+

@@ -2,7 +2,7 @@ import uuid
 import logging
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from app.config import UPLOADS_DIR
-from app.auth import verify_api_key
+from app.auth import verify_api_key, get_current_user_id
 from app.services.file_validation import sanitize_filename, validate_magic_bytes, validate_file_size
 from app.services.gemini_service import extract_document_data
 from app.services.guardrails import run_guardrails
@@ -13,7 +13,10 @@ logger = logging.getLogger("docucheck")
 router = APIRouter()
 
 @router.post("/extract", response_model=ExtractionRecordResponse, dependencies=[Depends(verify_api_key)])
-async def extract_document(file: UploadFile = File(...)):
+async def extract_document(
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id)
+):
     if not file:
         raise HTTPException(status_code=400, detail="No file provided")
     
@@ -29,16 +32,16 @@ async def extract_document(file: UploadFile = File(...)):
     with open(saved_file_path, "wb") as f:
         f.write(file_bytes)
         
-    logger.info(f"Extraction requested - filename: {clean_filename}, bytes: {len(file_bytes)}, mime_type: {mime_type}")
+    logger.info(f"Extraction requested - user: {user_id}, filename: {clean_filename}, bytes: {len(file_bytes)}, mime_type: {mime_type}")
     
     try:
         extracted_data = extract_document_data(file_bytes, mime_type)
-        logger.info(f"Gemini extraction succeeded - filename: {clean_filename}")
+        logger.info(f"Gemini extraction succeeded - user: {user_id}, filename: {clean_filename}")
     except ValueError as ve:
-        logger.error(f"Extraction config error - filename: {clean_filename}")
+        logger.warning(f"Extraction config error - filename: {clean_filename}: {ve}")
         raise HTTPException(status_code=400, detail=str(ve))
-    except Exception:
-        logger.error(f"Extraction model error - filename: {clean_filename}")
+    except Exception as ex:
+        logger.exception(f"Extraction model error - filename: {clean_filename}: {ex}")
         raise HTTPException(status_code=500, detail="Failed to extract document data.")
         
     guardrail_flags = run_guardrails(extracted_data)
@@ -47,7 +50,8 @@ async def extract_document(file: UploadFile = File(...)):
         filename=clean_filename,
         file_path=str(saved_file_path),
         extracted_data=extracted_data,
-        guardrail_flags=guardrail_flags
+        guardrail_flags=guardrail_flags,
+        owner_id=user_id
     )
     
     return db_record
