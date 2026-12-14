@@ -1,4 +1,9 @@
-import React, { useState, useEffect, useRef, Component } from "react";
+import React, { useState, useEffect, useRef, useCallback, Component } from "react";
+import Navbar from "./components/Navbar";
+import WorkspaceOverview from "./components/WorkspaceOverview";
+import DocumentLedger from "./components/DocumentLedger";
+import ReviewWorkspace from "./components/ReviewWorkspace";
+import Toast from "./components/Toast";
 import "./App.css";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -12,9 +17,36 @@ function getOrCreateUserId() {
       localStorage.setItem("docucheck_user_id", userId);
     }
     return userId;
-  } catch (_e) {
+  } catch {
     return "default_user";
   }
+}
+
+function getInitialTheme() {
+  try {
+    const attr = document.documentElement.getAttribute("data-theme");
+    if (attr === "dark" || attr === "light") return attr;
+    const saved = localStorage.getItem("docucheck_theme");
+    if (saved === "dark" || saved === "light") return saved;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function buildInitialForm(record) {
+  const base = record.confirmed_data || record.extracted_data || {};
+  return {
+    vendor: base.vendor || "",
+    date: base.date || "",
+    subtotal: base.subtotal !== undefined && base.subtotal !== null ? base.subtotal : 0,
+    tax: base.tax !== undefined && base.tax !== null ? base.tax : 0,
+    total: base.total !== undefined && base.total !== null ? base.total : 0,
+    currency: (base.currency || "USD").toUpperCase(),
+    line_items: Array.isArray(base.line_items)
+      ? base.line_items.map((item) => ({ ...item }))
+      : [],
+  };
 }
 
 class ErrorBoundary extends Component {
@@ -34,21 +66,21 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="app-container" style={{ padding: "3rem 1.5rem", textAlign: "center" }}>
-          <div className="card" style={{ maxWidth: "560px", margin: "0 auto", padding: "2rem" }}>
-            <h2 style={{ fontSize: "1.35rem", marginBottom: "0.5rem" }}>⚠️ Application Error Encountered</h2>
-            <p className="subtitle" style={{ marginBottom: "1rem" }}>
-              An unexpected error occurred while rendering DocuCheck.
+        <div className="error-boundary-shell">
+          <div className="card error-boundary-card">
+            <h2 className="font-serif">Application Error Encountered</h2>
+            <p className="section-subtitle">
+              An unexpected rendering error occurred in DocuCheck.
             </p>
-            <div style={{ background: "rgba(0,0,0,0.04)", padding: "0.75rem 1rem", borderRadius: "6px", fontFamily: "monospace", fontSize: "0.85rem", textAlign: "left", overflowX: "auto", marginBottom: "1.5rem" }}>
+            <pre className="error-stack numeric-data">
               {this.state.error?.message || "Unknown error"}
-            </div>
+            </pre>
             <button
               type="button"
               className="btn-primary"
               onClick={() => window.location.reload()}
             >
-              Reload Application
+              Reload Workspace
             </button>
           </div>
         </div>
@@ -58,60 +90,70 @@ class ErrorBoundary extends Component {
   }
 }
 
-function FormField({ id, label, value, onChange, type = "text", step, className = "", flagInfo }) {
-  return (
-    <div className={`form-group ${flagInfo?.flagged ? "highlighted-field" : ""}`}>
-      <div className="label-bar">
-        <label htmlFor={id}>{label}</label>
-        {flagInfo?.flagged && <span className="flag-tag">⚠️ {flagInfo.reason}</span>}
-      </div>
-      <input
-        id={id}
-        type={type}
-        step={step}
-        className={className}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
-}
-
-function formatCurrencyTotal(currency, total) {
-  const curr = currency || "USD";
-  const num = typeof total === "number" ? total.toFixed(2) : (total || "0.00");
-  return `${curr} ${num}`;
-}
-
 function DocuCheckApp() {
   const apiKey = DEFAULT_API_KEY;
+  const [theme, setTheme] = useState(getInitialTheme);
   const [view, setView] = useState("list");
-  const [_selectedFile, setSelectedFile] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [backendStatus, setBackendStatus] = useState("checking");
+  const [statusFilter, setStatusFilter] = useState("all");
+
   const [history, setHistory] = useState([]);
+  const [queueRecords, setQueueRecords] = useState([]);
   const [activeRecord, setActiveRecord] = useState(null);
   const [formData, setFormData] = useState(null);
-  const [confirmSuccess, setConfirmSuccess] = useState(false);
+  const [initialFormSnapshot, setInitialFormSnapshot] = useState(null);
+
+  const [loading, setLoading] = useState(false);
+  const [extractionStage, setExtractionStage] = useState("");
+  const [docLoading, setDocLoading] = useState(false);
   const [docBlobUrl, setDocBlobUrl] = useState(null);
+  const [error, setError] = useState(null);
+  const [toast, setToast] = useState(null);
 
   const fileInputRef = useRef(null);
+  const blobUrlRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
-  useEffect(() => {
-    fetchHistory();
-    return () => {
-      if (docBlobUrl) URL.revokeObjectURL(docBlobUrl);
-    };
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ message, type });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 4500);
   }, []);
 
-  const getAuthHeaders = () => ({
-    "X-API-Key": apiKey,
-    "X-User-Id": getOrCreateUserId(),
-  });
+  const getAuthHeaders = useCallback(
+    () => ({
+      "X-API-Key": apiKey,
+      "X-User-Id": getOrCreateUserId(),
+    }),
+    [apiKey]
+  );
 
-  const fetchHistory = async () => {
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("docucheck_theme", theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const checkHealth = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/health`);
+      setBackendStatus(res.ok ? "online" : "offline");
+    } catch {
+      setBackendStatus("offline");
+    }
+  }, []);
+
+  const fetchHistory = useCallback(async () => {
     if (!apiKey) {
-      setError("VITE_DOCUCHECK_API_KEY is not configured in frontend/.env. Please configure the key to connect to the backend.");
+      setError(
+        "VITE_DOCUCHECK_API_KEY is missing in frontend/.env. Configure it to connect to the backend."
+      );
+      setBackendStatus("offline");
       return;
     }
     try {
@@ -120,46 +162,95 @@ function DocuCheckApp() {
       });
       if (res.ok) {
         const data = await res.json();
-        setHistory(data);
+        setHistory(Array.isArray(data) ? data : []);
+        setBackendStatus("online");
         setError(null);
       } else if (res.status === 401) {
+        setBackendStatus("online");
         setError("Unauthorized: Invalid or missing API Key.");
       } else {
         setError(`Failed to load extractions: HTTP ${res.status}`);
       }
     } catch (e) {
       console.error("fetchHistory network error:", e);
-      setError("Unable to connect to DocuCheck backend service. Make sure the backend server is running on " + API_BASE);
+      setBackendStatus("offline");
+      setError(`Unable to reach DocuCheck backend at ${API_BASE}.`);
     }
-  };
+  }, [apiKey, getAuthHeaders]);
 
-  const handleFileDrop = (e) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileSelected(e.dataTransfer.files[0]);
-    }
-  };
+  useEffect(() => {
+    checkHealth();
+    fetchHistory();
+    return () => {
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [checkHealth, fetchHistory]);
 
-  const handleFileInput = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      handleFileSelected(e.target.files[0]);
-    }
-  };
+  const loadDocumentBlob = useCallback(
+    async (recordId) => {
+      setDocLoading(true);
+      try {
+        const res = await fetch(`${API_BASE}/extractions/${recordId}/file`, {
+          headers: getAuthHeaders(),
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+          const url = URL.createObjectURL(blob);
+          blobUrlRef.current = url;
+          setDocBlobUrl(url);
+        } else {
+          setDocBlobUrl(null);
+        }
+      } catch (e) {
+        console.error("loadDocumentBlob error:", e);
+        setDocBlobUrl(null);
+      } finally {
+        setDocLoading(false);
+      }
+    },
+    [getAuthHeaders]
+  );
+
+  const openReviewScreen = useCallback(
+    async (record, customQueue = null) => {
+      const initial = buildInitialForm(record);
+      setActiveRecord(record);
+      setFormData(initial);
+      setInitialFormSnapshot(JSON.stringify(initial));
+      if (customQueue) {
+        setQueueRecords(customQueue);
+      } else {
+        setQueueRecords((prev) => (prev.length > 0 ? prev : history));
+      }
+      setView("review");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      await loadDocumentBlob(record.id);
+    },
+    [history, loadDocumentBlob]
+  );
 
   const handleFileSelected = async (file) => {
-    setSelectedFile(file);
     setError(null);
     setLoading(true);
-    setConfirmSuccess(false);
+    setExtractionStage("Validating binary headers & file limits…");
 
-    const data = new FormData();
-    data.append("file", file);
+    const stageTimer1 = setTimeout(() => {
+      setExtractionStage("Parsing line items with Gemini multimodal OCR…");
+    }, 900);
+    const stageTimer2 = setTimeout(() => {
+      setExtractionStage("Running 5 financial math & sanity guardrails…");
+    }, 2400);
+
+    const payload = new FormData();
+    payload.append("file", file);
 
     try {
       const res = await fetch(`${API_BASE}/extract`, {
         method: "POST",
         headers: getAuthHeaders(),
-        body: data,
+        body: payload,
       });
 
       const result = await res.json();
@@ -167,48 +258,19 @@ function DocuCheckApp() {
         throw new Error(result.detail || "Extraction failed");
       }
 
-      await openReviewScreen(result);
-      fetchHistory();
+      await fetchHistory();
+      await openReviewScreen(result, [result, ...history]);
+      showToast(`Extracted "${result.filename}" — review the ledger below.`);
     } catch (err) {
       console.error("Extraction error:", err);
-      setError(err.message);
+      setError(err.message || "Failed to extract document.");
+      showToast(err.message || "Extraction failed", "error");
     } finally {
+      clearTimeout(stageTimer1);
+      clearTimeout(stageTimer2);
       setLoading(false);
+      setExtractionStage("");
     }
-  };
-
-  const loadAuthenticatedDocumentBlob = async (recordId) => {
-    try {
-      const res = await fetch(`${API_BASE}/extractions/${recordId}/file`, {
-        headers: getAuthHeaders(),
-      });
-      if (res.ok) {
-        const blob = await res.blob();
-        if (docBlobUrl) URL.revokeObjectURL(docBlobUrl);
-        const url = URL.createObjectURL(blob);
-        setDocBlobUrl(url);
-      } else {
-        console.error(`Failed to load document file preview: HTTP ${res.status}`);
-      }
-    } catch (e) {
-      console.error("loadAuthenticatedDocumentBlob network error:", e);
-    }
-  };
-
-  const openReviewScreen = async (record) => {
-    setActiveRecord(record);
-    const baseData = record.confirmed_data || record.extracted_data;
-    setFormData({
-      vendor: baseData.vendor || "",
-      date: baseData.date || "",
-      subtotal: baseData.subtotal !== undefined ? baseData.subtotal : 0,
-      tax: baseData.tax !== undefined ? baseData.tax : 0,
-      total: baseData.total !== undefined ? baseData.total : 0,
-      currency: baseData.currency || "USD",
-      line_items: baseData.line_items ? [...baseData.line_items] : [],
-    });
-    setView("review");
-    await loadAuthenticatedDocumentBlob(record.id);
   };
 
   const handleFieldChange = (field, value) => {
@@ -219,7 +281,6 @@ function DocuCheckApp() {
     setFormData((prev) => {
       const updated = [...prev.line_items];
       updated[index] = { ...updated[index], [key]: value };
-
       if (key === "quantity" || key === "unit_price") {
         const qty = parseFloat(key === "quantity" ? value : updated[index].quantity) || 0;
         const price = parseFloat(key === "unit_price" ? value : updated[index].unit_price) || 0;
@@ -246,8 +307,15 @@ function DocuCheckApp() {
     }));
   };
 
-  const handleConfirmAndSave = async () => {
+  const handleResetForm = () => {
     if (!activeRecord) return;
+    const initial = buildInitialForm(activeRecord);
+    setFormData(initial);
+    showToast("Reverted unsaved field edits.");
+  };
+
+  const handleConfirmAndSave = async () => {
+    if (!activeRecord || !formData) return;
     setLoading(true);
 
     const payload = {
@@ -256,7 +324,7 @@ function DocuCheckApp() {
       subtotal: parseFloat(formData.subtotal) || 0,
       tax: parseFloat(formData.tax) || 0,
       total: parseFloat(formData.total) || 0,
-      currency: formData.currency,
+      currency: (formData.currency || "USD").trim().toUpperCase(),
       line_items: formData.line_items.map((item) => ({
         description: item.description,
         quantity: parseFloat(item.quantity) || 0,
@@ -280,446 +348,98 @@ function DocuCheckApp() {
 
       await fetchHistory();
       setView("list");
-      setConfirmSuccess(true);
-      setTimeout(() => {
-        setConfirmSuccess(false);
-      }, 4000);
+      showToast(`Confirmed & saved verified ground truth for "${activeRecord.filename}".`);
     } catch (err) {
       console.error("Confirmation error:", err);
       setError(err.message);
+      showToast(err.message || "Failed to save confirmation", "error");
     } finally {
       setLoading(false);
     }
   };
 
-  const isFieldFlagged = (fieldName) => {
-    if (!activeRecord) return { flagged: false, reason: "" };
+  const reviewCount = history.filter(
+    (r) =>
+      r.status === "needs_review" ||
+      (r.status !== "confirmed" && r.guardrail_flags && r.guardrail_flags.length > 0)
+  ).length;
 
-    const conf = activeRecord.extracted_data?.confidence?.[fieldName];
-    const isLowConfidence = conf !== undefined && conf < 0.75;
-
-    const matchingFlag = activeRecord.guardrail_flags?.find((flag) =>
-      flag.toLowerCase().includes(fieldName.toLowerCase())
-    );
-
-    if (isLowConfidence || matchingFlag) {
-      const reasons = [];
-      if (isLowConfidence) reasons.push(`Low confidence (${Math.round(conf * 100)}%)`);
-      if (matchingFlag) reasons.push(matchingFlag);
-      return { flagged: true, reason: reasons.join(" | ") };
-    }
-    return { flagged: false, reason: "" };
-  };
-
-  const getStatusBadge = (record) => {
-    if (record.status === "confirmed") {
-      return <span className="status-badge badge-confirmed">Confirmed</span>;
-    }
-    if (record.status === "needs_review" || (record.guardrail_flags && record.guardrail_flags.length > 0)) {
-      return <span className="status-badge badge-needs-review">Needs Review</span>;
-    }
-    return <span className="status-badge badge-clean">Clean</span>;
-  };
+  const isDirty = formData && initialFormSnapshot
+    ? JSON.stringify(formData) !== initialFormSnapshot
+    : false;
 
   return (
-    <div className="app-container">
-      {/* Minimal Warm Ledger Navbar */}
-      <header className="navbar">
-        <div className="brand">
-          <div className="logo-icon" aria-hidden="true">🧾</div>
-          <div className="brand-text">
-            <h1 className="brand-title">DocuCheck</h1>
-            <div className="brand-tagline">Financial Document Verification</div>
-          </div>
-        </div>
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
 
-        <div className="nav-actions">
-          <div className="nav-stat-tag">
-            <span className="stat-label">Documents</span>
-            <span className="stat-count-badge numeric-data">{history.length}</span>
-          </div>
-        </div>
-      </header>
+      <Navbar
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        backendStatus={backendStatus}
+        view={view}
+        onBackToList={() => setView("list")}
+        totalCount={history.length}
+        reviewCount={reviewCount}
+      />
 
-      <main className="main-content">
+      <main id="main-content" className="main-shell">
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+
         {!apiKey && (
-          <div className="error-banner" style={{ marginBottom: "1.5rem" }}>
-            ⚙️ <strong>Configuration Notice:</strong> <code>VITE_DOCUCHECK_API_KEY</code> is not set in <code>frontend/.env</code>. Please create <code>frontend/.env</code> from <code>frontend/.env.example</code> with a valid API key.
+          <div className="inline-alert inline-alert-error config-alert" role="alert">
+            <span>
+              <strong>Configuration Notice:</strong> <code>VITE_DOCUCHECK_API_KEY</code> is not set
+              in <code>frontend/.env</code>.
+            </span>
           </div>
         )}
 
-        {/* Upload & List View */}
         {view === "list" && (
-          <div className="list-view">
-            {confirmSuccess && (
-              <div className="toast-success">
-                <span className="toast-icon">✓</span>
-                <span>Document verified and saved to database successfully!</span>
-              </div>
-            )}
+          <div className="workspace-stack">
+            <WorkspaceOverview
+              history={history}
+              activeStatusFilter={statusFilter}
+              onSelectStatusFilter={setStatusFilter}
+              fileInputRef={fileInputRef}
+              onFileSelected={handleFileSelected}
+              loading={loading}
+              extractionStage={extractionStage}
+              error={error}
+              onDismissError={() => setError(null)}
+            />
 
-            {/* Document Upload Card */}
-            <div className="card upload-card">
-              <div className="card-header">
-                <h2 className="card-title">Upload Financial Document</h2>
-                <p className="subtitle">Upload receipts or invoices (.pdf, .jpg, .png) for AI extraction & guardrail verification.</p>
-              </div>
-
-              <div
-                className="dropzone"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={handleFileDrop}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <input
-                  ref={fileInputRef}
-                  id="file-upload-input"
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={handleFileInput}
-                  style={{ display: "none" }}
-                />
-                {loading ? (
-                  <div className="loading-state">
-                    <div className="spinner"></div>
-                    <p className="primary-text">Extracting financial fields with Gemini AI...</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="upload-icon-wrapper">📥</div>
-                    <p className="primary-text">Drag and drop file here, or browse files</p>
-                    <p className="secondary-text">Supported formats: PDF, PNG, JPG (Max 10MB)</p>
-                    <div className="dropzone-cta">
-                      <button
-                        type="button"
-                        className="btn-primary btn-upload-trigger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          fileInputRef.current?.click();
-                        }}
-                      >
-                        Choose File
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {error && <div className="error-banner">⚠️ {error}</div>}
-            </div>
-
-            {/* Processed Documents Card */}
-            <div className="card history-card">
-              <div className="table-header">
-                <div>
-                  <h2 className="card-title">Processed Documents</h2>
-                  <p className="subtitle">Ledger of processed financial extractions</p>
-                </div>
-                <div className="nav-stat-tag">
-                  <span className="stat-label">Total Records</span>
-                  <span className="stat-count-badge numeric-data">{history.length}</span>
-                </div>
-              </div>
-
-              {history.length === 0 ? (
-                <div className="empty-state">
-                  <p className="subtitle">No documents processed yet. Upload a receipt or invoice above to get started.</p>
-                </div>
-              ) : (
-                <>
-                  {/* Desktop Table View (>= 768px) */}
-                  <div className="desktop-table-container">
-                    <table className="doc-table">
-                      <thead>
-                        <tr>
-                          <th>Filename</th>
-                          <th>Vendor</th>
-                          <th>Date</th>
-                          <th className="text-right">Total</th>
-                          <th>Status</th>
-                          <th className="text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {history.map((rec) => {
-                          const data = rec.confirmed_data || rec.extracted_data;
-                          return (
-                            <tr key={rec.id}>
-                              <td className="doc-filename numeric-data">{rec.filename}</td>
-                              <td className="doc-vendor">{data.vendor || "N/A"}</td>
-                              <td className="numeric-data date-cell">{data.date || "N/A"}</td>
-                              <td className="doc-total numeric-data text-right">
-                                {formatCurrencyTotal(data.currency, data.total)}
-                              </td>
-                              <td>{getStatusBadge(rec)}</td>
-                              <td className="text-right">
-                                <button
-                                  className="btn-secondary btn-review"
-                                  onClick={() => openReviewScreen(rec)}
-                                >
-                                  Review & Edit
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Mobile Stacked Cards List (< 768px) */}
-                  <div className="mobile-card-list">
-                    {history.map((rec) => {
-                      const data = rec.confirmed_data || rec.extracted_data;
-                      return (
-                        <div className="mobile-doc-card" key={rec.id}>
-                          <div className="mobile-doc-card-header">
-                            <div>
-                              <div className="mobile-doc-vendor">{data.vendor || "Unknown Vendor"}</div>
-                              <div className="mobile-doc-filename numeric-data">{rec.filename}</div>
-                            </div>
-                            <div>{getStatusBadge(rec)}</div>
-                          </div>
-                          <div className="mobile-doc-card-body">
-                            <div className="mobile-doc-detail">
-                              <span className="mobile-detail-label">Date:</span>
-                              <span className="numeric-data">{data.date || "N/A"}</span>
-                            </div>
-                            <div className="mobile-doc-detail">
-                              <span className="mobile-detail-label">Total Amount:</span>
-                              <span className="doc-total numeric-data">
-                                {formatCurrencyTotal(data.currency, data.total)}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="mobile-doc-card-footer">
-                            <button
-                              className="btn-secondary btn-review mobile-review-btn"
-                              onClick={() => openReviewScreen(rec)}
-                            >
-                              Review & Edit Document
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
+            <DocumentLedger
+              history={history}
+              statusFilter={statusFilter}
+              onStatusFilterChange={setStatusFilter}
+              onOpenReview={openReviewScreen}
+              onExportSuccess={(count) =>
+                showToast(`Exported ${count} ledger ${count === 1 ? "record" : "records"} to CSV.`)
+              }
+            />
           </div>
         )}
 
-        {/* Split Screen Review View */}
         {view === "review" && activeRecord && formData && (
-          <div className="review-view">
-            <div className="review-header-bar">
-              <button className="btn-secondary btn-back" onClick={() => setView("list")}>
-                ← Back to List
-              </button>
-              <div className="review-title-info">
-                <span>Reviewing Document:</span>{" "}
-                <span className="highlight-filename numeric-data">{activeRecord.filename}</span>
-              </div>
-            </div>
-
-            <div className="split-screen">
-              {/* Left Column: Original Document Viewer */}
-              <div className="card left-viewer">
-                <div className="card-header-compact">
-                  <h3 className="card-title">Original Document</h3>
-                  <span className="doc-type-tag numeric-data">{activeRecord.filename.endsWith(".pdf") ? "PDF" : "IMAGE"}</span>
-                </div>
-                <div className="viewer-container">
-                  {docBlobUrl ? (
-                    activeRecord.filename.endsWith(".pdf") ? (
-                      <iframe
-                        src={docBlobUrl}
-                        title="PDF Viewer"
-                        width="100%"
-                        height="100%"
-                        style={{ border: "none" }}
-                      />
-                    ) : (
-                      <img src={docBlobUrl} alt="Original Document" />
-                    )
-                  ) : (
-                    <div className="loading-state">
-                      <div className="spinner"></div>
-                      <p className="loading-doc">Loading document image...</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Perforated Signature Ledger Divider */}
-              <div className="ledger-perforated-divider" aria-hidden="true"></div>
-
-              {/* Right Column: Editable Extracted Fields */}
-              <div className="card right-form">
-                <div className="card-header-compact">
-                  <h3 className="card-title">Extracted Ledger Data</h3>
-                  <p className="subtitle">Verify and edit extracted financial values before saving.</p>
-                </div>
-
-                {activeRecord.guardrail_flags && activeRecord.guardrail_flags.length > 0 && (
-                  <div className="guardrails-warning-box">
-                    <h4>⚠️ Guardrail Flags Raised</h4>
-                    <ul>
-                      {activeRecord.guardrail_flags.map((flag, idx) => (
-                        <li key={idx}>{flag}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                <div className="form-grid">
-                  <FormField
-                    id="field-vendor"
-                    label="Vendor Name"
-                    value={formData.vendor}
-                    onChange={(v) => handleFieldChange("vendor", v)}
-                    flagInfo={isFieldFlagged("vendor")}
-                  />
-                  <FormField
-                    id="field-date"
-                    label="Date (YYYY-MM-DD)"
-                    className="numeric-data"
-                    value={formData.date}
-                    onChange={(v) => handleFieldChange("date", v)}
-                    flagInfo={isFieldFlagged("date")}
-                  />
-                  <FormField
-                    id="field-currency"
-                    label="Currency Code"
-                    className="numeric-data"
-                    value={formData.currency}
-                    onChange={(v) => handleFieldChange("currency", v)}
-                    flagInfo={isFieldFlagged("currency")}
-                  />
-                  <FormField
-                    id="field-subtotal"
-                    label="Subtotal"
-                    type="number"
-                    step="0.01"
-                    className="numeric-data"
-                    value={formData.subtotal}
-                    onChange={(v) => handleFieldChange("subtotal", v)}
-                    flagInfo={isFieldFlagged("subtotal")}
-                  />
-                  <FormField
-                    id="field-tax"
-                    label="Tax"
-                    type="number"
-                    step="0.01"
-                    className="numeric-data"
-                    value={formData.tax}
-                    onChange={(v) => handleFieldChange("tax", v)}
-                    flagInfo={isFieldFlagged("tax")}
-                  />
-                  <FormField
-                    id="field-total"
-                    label="Total"
-                    type="number"
-                    step="0.01"
-                    className="numeric-data"
-                    value={formData.total}
-                    onChange={(v) => handleFieldChange("total", v)}
-                    flagInfo={isFieldFlagged("total")}
-                  />
-                </div>
-
-                {/* Line Items Table */}
-                <div className="line-items-editor">
-                  <div className="line-items-header">
-                    <h4>Line Items Breakdown</h4>
-                    <button
-                      type="button"
-                      className="btn-secondary btn-add-item"
-                      onClick={handleAddLineItem}
-                    >
-                      + Add Line Item
-                    </button>
-                  </div>
-
-                  <div className="line-items-table-wrapper">
-                    <table className="editable-items-table">
-                      <thead>
-                        <tr>
-                          <th>Description</th>
-                          <th style={{ width: "75px" }} className="text-right">Qty</th>
-                          <th style={{ width: "105px" }} className="text-right">Unit Price</th>
-                          <th style={{ width: "105px" }} className="text-right">Amount</th>
-                          <th style={{ width: "44px" }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {formData.line_items.map((item, idx) => (
-                          <tr key={idx}>
-                            <td>
-                              <input
-                                type="text"
-                                value={item.description}
-                                onChange={(e) => handleLineItemChange(idx, "description", e.target.value)}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                className="numeric-data text-right"
-                                value={item.quantity}
-                                onChange={(e) => handleLineItemChange(idx, "quantity", e.target.value)}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                step="0.01"
-                                className="numeric-data text-right"
-                                value={item.unit_price}
-                                onChange={(e) => handleLineItemChange(idx, "unit_price", e.target.value)}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="number"
-                                step="0.01"
-                                className="numeric-data text-right"
-                                value={item.amount}
-                                onChange={(e) => handleLineItemChange(idx, "amount", e.target.value)}
-                              />
-                            </td>
-                            <td className="text-center">
-                              <button
-                                type="button"
-                                className="btn-delete-item"
-                                onClick={() => handleRemoveLineItem(idx)}
-                                title="Delete Item"
-                                aria-label="Delete item"
-                              >
-                                ✕
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div className="action-bar">
-                  <button
-                    type="button"
-                    className="btn-primary btn-confirm-save"
-                    onClick={handleConfirmAndSave}
-                    disabled={loading}
-                  >
-                    {loading ? "Saving..." : "Confirm and Save"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ReviewWorkspace
+            activeRecord={activeRecord}
+            queueRecords={queueRecords}
+            formData={formData}
+            docBlobUrl={docBlobUrl}
+            docLoading={docLoading}
+            loading={loading}
+            onBack={() => setView("list")}
+            onSelectRecord={(rec) => openReviewScreen(rec, queueRecords)}
+            onFieldChange={handleFieldChange}
+            onLineItemChange={handleLineItemChange}
+            onAddLineItem={handleAddLineItem}
+            onRemoveLineItem={handleRemoveLineItem}
+            onResetForm={handleResetForm}
+            onConfirmAndSave={handleConfirmAndSave}
+            isDirty={isDirty}
+          />
         )}
       </main>
     </div>

@@ -1,93 +1,185 @@
-/* Warm Ledger/Document Verification Core Design System */
-:root {
-  /* Color Tokens (Exact Hex Values) */
-  --bg-primary: #E1D4C2;       /* Warm cream, paper-like page background */
-  --surface-card: #F4EEE4;     /* ~10% lighter cream tint for card surfaces */
-  --border-color: #BEB5A9;     /* Base border/divider color */
-  --border-hairline: rgba(190, 181, 169, 0.45); /* Hairline borders & dividers (~40-50% opacity) */
-  --border-dashed: rgba(190, 181, 169, 0.65);   /* Dashed tear-off perforated line */
-  
-  --surface-muted: #A78D78;    /* Muted surface for secondary buttons, inactive tabs, neutral tags */
-  --surface-muted-subtle: rgba(167, 141, 120, 0.15);
-  --surface-muted-hover: #967d69;
+/* ==========================================================================
+   DocuCheck Dual-Mode Design System (OKLCH)
+   Light: Archival Stone & Deep Ink
+   Dark:  Obsidian Audit Desk
+   ========================================================================== */
 
-  --text-primary: #291C0E;     /* Near-black espresso brown */
-  --text-secondary: #6E473B;   /* Warm brown for subtitles, labels, icons */
-  --text-muted: #8C6A5E;       /* Muted tertiary label text */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
 
-  /* Primary Button Token */
-  --btn-primary-bg: #291C0E;
-  --btn-primary-text: #E1D4C2;
+  /* Surface Hierarchy */
+  --bg-canvas: oklch(0.972 0.006 85);         /* #F7F5EF Warm Alabaster */
+  --bg-subtle: oklch(0.942 0.008 85);         /* #EEEBE2 Recessed Ledger Paper */
+  --surface-primary: oklch(0.996 0.002 85);   /* #FEFEFC Primary Card Surface */
+  --surface-elevated: oklch(1 0 0);           /* #FFFFFF Inputs, Modals, Popovers */
+  --surface-hover: oklch(0.962 0.007 85);     /* #F4F1EA Row/Button Hover */
+  --surface-glass: oklch(0.996 0.002 85 / 0.88);
+  --viewer-well: oklch(0.935 0.008 82);       /* Neutral frame behind scanned docs */
+  --viewer-grid: oklch(0.88 0.008 82 / 0.55);
 
-  /* Functional Signal Colors (Kept distinct for legibility on light cream background) */
-  /* Amber / Low-Confidence & Guardrail Flag (WCAG AA Compliant contrast on cream) */
-  --flag-amber-border: #D97706;
-  --flag-amber-bg: #FEF3C7;
-  --flag-amber-bg-subtle: rgba(217, 119, 6, 0.1);
-  --flag-amber-text: #92400E;
+  /* Typography Ink */
+  --text-primary: oklch(0.195 0.014 60);      /* #1E1A17 Deep Charcoal Ink */
+  --text-secondary: oklch(0.41 0.015 60);     /* #544D47 Warm Graphite */
+  --text-muted: oklch(0.54 0.012 60);         /* #756E68 Tertiary Metadata */
 
-  /* Green / Confirmed Status Badge */
-  --status-green-border: #86EFAC;
-  --status-green-bg: #ECFDF5;
-  --status-green-text: #166534;
+  /* Structural Borders */
+  --border-subtle: oklch(0.885 0.009 80);     /* Hairline divider */
+  --border-strong: oklch(0.79 0.014 75);      /* Input / emphasis border */
+  --border-image: oklch(0 0 0 / 0.1);
 
-  /* Blue / Clean Status Badge */
-  --status-blue-border: #93C5FD;
-  --status-blue-bg: #EFF6FF;
-  --status-blue-text: #1E40AF;
+  /* Brand & Interactive Accents */
+  --accent-primary: oklch(0.24 0.028 242);    /* #162537 Deep Audit Navy */
+  --accent-primary-hover: oklch(0.30 0.036 242);
+  --accent-primary-fg: oklch(0.985 0.004 85);
+  --accent-brand: oklch(0.52 0.135 162);      /* #0D8E63 Precision Emerald */
+  --accent-brand-subtle: oklch(0.52 0.135 162 / 0.11);
+  --focus-ring: oklch(0.48 0.13 242 / 0.45);
 
-  /* Typography Families */
-  --font-serif: 'Fraunces', Georgia, serif;
-  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'IBM Plex Mono', 'Courier New', Courier, monospace;
+  /* Semantic Status Tokens */
+  --status-confirmed-bg: oklch(0.945 0.04 158);
+  --status-confirmed-text: oklch(0.33 0.115 158);
+  --status-confirmed-border: oklch(0.81 0.09 158);
+
+  --status-clean-bg: oklch(0.948 0.032 238);
+  --status-clean-text: oklch(0.36 0.11 240);
+  --status-clean-border: oklch(0.82 0.075 238);
+
+  --status-review-bg: oklch(0.952 0.055 78);
+  --status-review-text: oklch(0.41 0.125 60);
+  --status-review-border: oklch(0.81 0.11 75);
+
+  --status-danger-bg: oklch(0.95 0.04 25);
+  --status-danger-text: oklch(0.44 0.155 25);
+  --status-danger-border: oklch(0.82 0.10 25);
+
+  /* Elevation Shadows */
+  --shadow-xs: 0 1px 2px oklch(0.18 0.015 60 / 0.05);
+  --shadow-sm: 0 1px 3px oklch(0.18 0.015 60 / 0.07), 0 1px 2px -1px oklch(0.18 0.015 60 / 0.05);
+  --shadow-md: 0 6px 20px -4px oklch(0.18 0.015 60 / 0.08), 0 2px 6px -2px oklch(0.18 0.015 60 / 0.04);
+  --shadow-lg: 0 16px 36px -8px oklch(0.18 0.015 60 / 0.14);
+
+  /* Font Families */
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radii Scale (Concentric: outer = inner + padding) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 9999px;
 }
 
-* {
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surface Hierarchy */
+  --bg-canvas: oklch(0.14 0.012 248);         /* #0B0E14 Deep Obsidian Slate */
+  --bg-subtle: oklch(0.175 0.014 248);        /* #11161F Recessed Surface */
+  --surface-primary: oklch(0.205 0.015 248);  /* #171D28 Card Surface */
+  --surface-elevated: oklch(0.24 0.016 248);  /* #1E2633 Inputs & Elevated Controls */
+  --surface-hover: oklch(0.265 0.018 248);    /* #242D3C Hover State */
+  --surface-glass: oklch(0.18 0.014 248 / 0.88);
+  --viewer-well: oklch(0.13 0.01 248);
+  --viewer-grid: oklch(0.25 0.015 248 / 0.5);
+
+  /* Typography Ink */
+  --text-primary: oklch(0.955 0.005 85);      /* #F1EFEA Crisp Off-White */
+  --text-secondary: oklch(0.77 0.012 245);    /* #AAB5C4 Slate Gray */
+  --text-muted: oklch(0.63 0.012 245);        /* #7E8B9B Muted Metadata */
+
+  /* Structural Borders */
+  --border-subtle: oklch(0.295 0.016 248);
+  --border-strong: oklch(0.39 0.018 248);
+  --border-image: oklch(1 0 0 / 0.1);
+
+  /* Brand & Interactive Accents */
+  --accent-primary: oklch(0.73 0.135 162);    /* #34D399 Luminous Audit Emerald */
+  --accent-primary-hover: oklch(0.79 0.135 162);
+  --accent-primary-fg: oklch(0.15 0.025 165); /* Deep Ink on Emerald */
+  --accent-brand: oklch(0.73 0.135 162);
+  --accent-brand-subtle: oklch(0.73 0.135 162 / 0.14);
+  --focus-ring: oklch(0.73 0.135 162 / 0.45);
+
+  /* Semantic Status Tokens */
+  --status-confirmed-bg: oklch(0.245 0.05 160);
+  --status-confirmed-text: oklch(0.82 0.12 160);
+  --status-confirmed-border: oklch(0.39 0.09 160);
+
+  --status-clean-bg: oklch(0.245 0.045 240);
+  --status-clean-text: oklch(0.81 0.105 236);
+  --status-clean-border: oklch(0.39 0.085 240);
+
+  --status-review-bg: oklch(0.26 0.058 72);
+  --status-review-text: oklch(0.85 0.125 78);
+  --status-review-border: oklch(0.43 0.10 72);
+
+  --status-danger-bg: oklch(0.25 0.06 25);
+  --status-danger-text: oklch(0.82 0.13 25);
+  --status-danger-border: oklch(0.43 0.105 25);
+
+  /* Elevation Shadows */
+  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.28);
+  --shadow-sm: 0 2px 6px oklch(0 0 0 / 0.34);
+  --shadow-md: 0 10px 24px -6px oklch(0 0 0 / 0.48);
+  --shadow-lg: 0 20px 44px -10px oklch(0 0 0 / 0.65);
+}
+
+/* ==========================================================================
+   Global Resets & Base Typography
+   ========================================================================== */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: var(--bg-primary);
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 #root {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-primary);
 }
 
-/* Heading Typography */
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-serif);
   color: var(--text-primary);
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
-h1 { font-size: 1.75rem; }
-h2 { font-size: 1.4rem; }
-h3 { font-size: 1.2rem; }
-h4 { font-size: 1.05rem; }
-
-/* Subtitle & Label Copy */
-.subtitle, label, .secondary-copy {
-  font-family: var(--font-sans);
-  color: var(--text-secondary);
+p {
+  text-wrap: pretty;
 }
 
-/* Numeric & Financial Formatting Utility Classes */
-.numeric-data, .amount, .date-cell, .id-cell, .tabular-num {
+.font-serif {
+  font-family: var(--font-serif);
+}
+
+.numeric-data,
+.tabular-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -98,6 +190,42 @@ a {
   text-decoration: none;
 }
 
-button, input, select, textarea {
+button,
+input,
+select,
+textarea {
   font-family: var(--font-sans);
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-brand);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
